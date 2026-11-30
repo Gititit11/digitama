@@ -652,15 +652,18 @@ var DigiData = (function () {
     'volcanicdramon', 'regalecusmon', 'grankuwagamon'
   ];
   var LARGE = [
-    'greymon', 'greymon_blue', 'tyranomon', 'darktyranomon', 'monochromon', 'birdramon', 'saberdramon', 'shellmon',
-    'tortamon', 'drimogemon', 'kabuterimon', 'aquilamon', 'garurumon', 'garurumon_black', 'parasaurmon',
-    'devidramon', 'golemon', 'ankylomon', 'coelamon', 'metalgreymon',
+    'monochromon', 'birdramon', 'saberdramon', 'shellmon',
+    'tortamon', 'drimogemon', 'kabuterimon', 'aquilamon', 'parasaurmon',
+    'devidramon', 'golemon', 'coelamon', 'growmon', 'growmon_orange', 'metalgreymon',
     'metalgreymon_virus', 'skullgreymon', 'metaltyranomon', 'extyranomon', 'mastertyranomon', 'triceramon', 'mammon',
     'garudamon', 'atlurkabuterimon', 'megalogrowmon', 'megalogrowmon_orange', 'groundramon', 'mailbirdramon',
     'atlurballistamon', 'vermillimon', 'majiramon', 'lavogaritamon', 'scorpiomon', 'anomalocarimon', 'cannondramon',
     'dinorexmon', 'skullmammon', 'frosvelgrmon'
   ];
-  var SIZES = [[GIANT, 1.5], [LARGE, 1.25]];
+  /* 원본 도트가 작게 그려진 대형: 덩치는 대형인데 카드 그림이 칸(64×56)을 덜 채워서(키 46 안팎),
+   * ×1.25 로는 다른 대형(키 70)보다 12px 작게 나온다. 한 단계 더 키워 키 70 안팎으로 맞춘다. */
+  var LARGE_SMALL = ['greymon', 'greymon_blue', 'garurumon', 'garurumon_black', 'tyranomon', 'darktyranomon', 'ankylomon'];
+  var SIZES = [[GIANT, 1.5], [LARGE_SMALL, 1.5], [LARGE, 1.25]];
   SIZES.forEach(function (g) { g[0].forEach(function (id) { SPECIES[id].scale = g[1]; }); });
 
   /* 필살기 연출: 원작에서 쓰는 대표 필살기를 보고 52가지 중 하나를 골랐다 (그리는 건 js/fx.js).

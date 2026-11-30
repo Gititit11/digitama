@@ -814,7 +814,10 @@ test('원작 크기: 거대 ×1.5 · 대형 ×1.25 는 그림 크기에 곱해�
   const Sprite = require('../js/sprite.js');
   const SHEETS = require('../js/sheets.js');
   assert.equal(D.SPECIES.megidramon.scale, 1.5);
-  assert.equal(D.SPECIES.greymon.scale, 1.25);
+  assert.equal(D.SPECIES.growmon.scale, 1.25);
+  // 도트가 작게 그려진 대형(그레이몬)은 한 단계 더 키워서, 같은 대형인 그라우몬과 키가 비슷하다
+  assert.equal(D.SPECIES.greymon.scale, 1.5);
+  assert.ok(Math.abs(Sprite.measure('greymon').h - Sprite.measure('growmon').h) <= 2);
   assert.equal(Sprite.measure('megidramon').w, Math.round(SHEETS.megidramon.w * 1.5));
   assert.deepEqual(Sprite.measure('agumon'), { w: SHEETS.agumon.w, h: SHEETS.agumon.h });
   for (const id in D.SPECIES) {
