@@ -654,7 +654,7 @@ var DigiData = (function () {
   var LARGE = [
     'greymon', 'greymon_blue', 'tyranomon', 'darktyranomon', 'monochromon', 'birdramon', 'saberdramon', 'shellmon',
     'tortamon', 'drimogemon', 'kabuterimon', 'aquilamon', 'garurumon', 'garurumon_black', 'parasaurmon',
-    'devidramon', 'golemon', 'ankylomon', 'coelamon', 'growmon', 'growmon_orange', 'metalgreymon',
+    'devidramon', 'golemon', 'ankylomon', 'coelamon', 'metalgreymon',
     'metalgreymon_virus', 'skullgreymon', 'metaltyranomon', 'extyranomon', 'mastertyranomon', 'triceramon', 'mammon',
     'garudamon', 'atlurkabuterimon', 'megalogrowmon', 'megalogrowmon_orange', 'groundramon', 'mailbirdramon',
     'atlurballistamon', 'vermillimon', 'majiramon', 'lavogaritamon', 'scorpiomon', 'anomalocarimon', 'cannondramon',
