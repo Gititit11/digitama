@@ -1,5 +1,6 @@
 // PDF 용량 줄이기 — 화면
-// 보통은 worker.js(엔진)가 그림만 줄이고, '그림으로' 모드나 잠긴 PDF 는 PDF.js 로 페이지를 그려서 새로 만든다.
+// PDF 하나를 열어 두고 압축 정도를 바꿔 가며 크기를 견준다.
+// 보통은 worker.js(엔진)가 그림만 줄이고, '이미지로 변환'이나 잠긴 PDF 는 PDF.js 로 페이지를 그려서 새로 만든다.
 // 안드로이드 앱(pdf/android) 안에서는 window.PdfApp 으로 저장·공유·받은 파일·업데이트를 앱에 맡긴다.
 {
   const $ = (id) => document.getElementById(id);
@@ -15,120 +16,105 @@
   const STORE = 'pdf-squeeze-settings';
   const DOC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#0a2540" stroke-width="2"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/></svg>';
 
-  const jobs = [];
-  let seq = 0;
+  // 지금 열린 PDF 하나. 압축 정도·흑백·이미지로 변환 조합마다 결과를 따로 기억해서, 다시 누르면 바로 보인다
+  let doc = null;
   let busy = false;
+  const prefs = { level: 'medium', gray: false, raster: false };
 
   // ── 설정 ──────────────────────────────────────────────────────────────
-  function settings() {
-    const level = document.querySelector('input[name=level]:checked')?.value || 'medium';
-    return { level, gray: $('gray').checked, raster: $('raster').checked };
-  }
-  const keyOf = (s) => `${s.level}|${s.gray}|${s.raster}`;
+  const keyOf = (level, gray, raster) => `${level}|${gray}|${raster}`;
+  const rasterOn = () => prefs.raster || !!(doc && doc.forced);
+  const curKey = () => keyOf(prefs.level, prefs.gray, rasterOn());
   function loadSettings() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE) || 'null');
-      if (!s) return;
-      const r = $('lv-' + s.level);
-      if (r) r.checked = true;
-      $('gray').checked = !!s.gray;
-      $('raster').checked = !!s.raster;
+      if (s && LEVELS[s.level]) prefs.level = s.level;
+      if (s) { prefs.gray = !!s.gray; prefs.raster = !!s.raster; }
     } catch (e) { /* 저장소가 없어도 기본값으로 */ }
+    $('lv-' + prefs.level).checked = true;
+    $('gray').checked = prefs.gray;
+    $('raster').checked = prefs.raster;
   }
-  function saveSettings() {
-    try { localStorage.setItem(STORE, JSON.stringify(settings())); } catch (e) { /* 무시 */ }
-    renderAll();
+  function changeSettings() {
+    prefs.level = document.querySelector('input[name=level]:checked')?.value || 'medium';
+    prefs.gray = $('gray').checked;
+    if (!$('raster').disabled) prefs.raster = $('raster').checked;
+    try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) { /* 무시 */ }
+    pump();
   }
 
   // ── 파일 받기 ─────────────────────────────────────────────────────────
-  async function addFiles(list) {
+  // 한 번에 하나만 연다. 새 파일을 넣으면 앞의 것은 닫는다
+  function addFiles(list) {
     const files = Array.from(list || []);
+    if (!files.length) return;
     const pdfs = files.filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
-    if (files.length && !pdfs.length) return toast('PDF만 넣을 수 있어');
-    if (pdfs.length < files.length) toast('PDF가 아닌 파일은 뺐어');
-    for (const f of pdfs) {
-      const job = { id: ++seq, name: f.name, file: f, orig: null, status: 'wait', out: null, stage: '', done: 0, total: 0 };
-      jobs.push(job);
-      drawCard(job);
-      queue(job, false);
-    }
-    $('list').lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (!pdfs.length) return toast('PDF만 넣을 수 있어');
+    if (files.length > 1) toast('하나씩만 열 수 있어');
+    load(pdfs[0]);
   }
-
-  const pending = [];
-  // raster: 이 파일만 '그림으로' 줄이기 (잠긴 PDF 등). 한 번 정하면 그 파일은 계속 그렇게 한다
-  function queue(job, raster, password) {
-    job.status = 'wait';
-    if (raster) job.forced = true;
-    if (password) job.password = password;
-    if (!pending.includes(job)) pending.push(job);
-    drawCard(job);
+  async function load(file) {
+    if ($('cmp').open) $('cmp').close();
+    const d = { name: file.name, size: file.size, orig: null, results: new Map(), work: null, block: null, fatal: null, forced: null, password: null, thumb: null, pages: 0 };
+    doc = d;
+    render();
+    try {
+      d.orig = new Uint8Array(await file.arrayBuffer());
+    } catch (e) {
+      d.fatal = '파일을 못 읽었어';
+    }
+    if (doc !== d) return;
+    if (d.orig) thumb(d);
     pump();
   }
+
+  // 지금 고른 설정의 결과가 없으면 만든다. 만드는 중에 설정을 또 바꾸면, 끝난 뒤 마지막 설정으로 만든다
   async function pump() {
-    if (busy) return;
-    const job = pending.shift();
-    if (!job) return;
+    render();
+    const d = doc;
+    if (busy || !d || !d.orig || d.block || d.fatal || d.results.has(curKey())) return;
     busy = true;
-    try { await run(job); } finally { busy = false; pump(); }
+    try {
+      await compute(d, { ...prefs, raster: rasterOn() });
+    } finally {
+      busy = false;
+    }
+    pump();
   }
 
-  async function run(job) {
-    if (!jobs.includes(job)) return;
-    const s = settings();
-    const raster = s.raster || !!job.forced;
+  async function compute(d, s) {
     const lv = LEVELS[s.level];
-    job.status = 'work';
-    job.stage = 'read';
-    job.note = '';
-    job.done = job.total = 0;
-    drawCard(job);
+    const key = keyOf(s.level, s.gray, s.raster);
+    d.work = { key, stage: 'open', done: 0, total: 0 };
+    const progress = (stage, done = 0, total = 0) => {
+      Object.assign(d.work, { stage, done, total });
+      if (d === doc) render();
+    };
+    render();
     try {
-      if (!job.orig) job.orig = new Uint8Array(await job.file.arrayBuffer());
-      let out, report = null;
-      if (raster) {
-        out = await rasterize(job, { dpi: lv.dpi, quality: lv.quality, gray: s.gray, password: job.password });
-      } else {
-        ({ bytes: out, report } = await smart(job, { maxDim: lv.maxDim, quality: lv.quality, gray: s.gray }));
-      }
-      job.key = keyOf({ ...s, raster });
-      job.mode = raster ? 'raster' : 'smart';
-      job.report = report;
-      job.dpi = lv.dpi;
-      if (out.length < job.orig.length * 0.99) {
-        job.out = out;
-        job.status = 'done';
-      } else {
-        job.out = null;
-        job.status = 'same';
-      }
-      drawCard(job);
-      thumb(job);
-    } catch (e) {
-      job.key = keyOf({ ...s, raster });
+      const out = s.raster
+        ? await rasterize(d.orig, { dpi: lv.dpi, quality: lv.quality, gray: s.gray, password: d.password }, progress)
+        : (await smart(d.orig, { maxDim: lv.maxDim, quality: lv.quality, gray: s.gray }, progress)).bytes;
+      d.results.set(key, out.length < d.orig.length * 0.99 ? { status: 'done', out } : { status: 'same' });
+    } catch (err) {
+      let e = err;
       // pdf-lib 이 못 연 파일은 PDF.js 로 한 번 열어 보고 무엇이 문제인지 가린다
       if (e && (e.code === 'locked' || e.code === 'broken')) {
-        try {
-          (await openPdf(job.orig)).destroy();
-        } catch (e2) {
-          e = e2;
-        }
+        try { (await openPdf(d.orig)).destroy(); } catch (e2) { e = e2; }
       }
       if (e && e.name === 'PasswordException') {
-        job.status = 'password';
-        job.badPw = !!job.password;
-      } else if (e && e.code === 'locked') {
-        job.status = 'locked';
-      } else if (e && e.code === 'broken' && !raster) {
-        job.status = 'broken';
+        d.block = d.password ? 'badpw' : 'password';
+      } else if (e && (e.code === 'locked' || e.code === 'broken') && !s.raster) {
+        d.forced = e.code; // 그대로는 못 줄이니 이 파일은 이미지로 바꿔서 줄인다
+      } else if (e && /Exception$/.test(e.name || '')) {
+        d.fatal = '열 수 없는 파일';
       } else {
-        job.status = 'fail';
-        job.note = e && /Exception$/.test(e.name || '') ? '열 수 없는 파일' : String((e && e.message) || e);
         console.error(e);
+        d.results.set(key, { status: 'fail', note: String((e && e.message) || e) });
       }
-      drawCard(job);
+    } finally {
+      d.work = null;
     }
-    renderAll();
   }
 
   // ── 보통 모드: 워커에서 그림만 줄이기 ──────────────────────────────────
@@ -168,14 +154,14 @@
     worker = w;
     return w;
   }
-  async function smart(job, opts) {
-    const progress = (stage, done, total) => { job.stage = stage; job.done = done; job.total = total; drawCard(job); };
+  let reqSeq = 0;
+  async function smart(orig, opts, progress) {
     if (!noWorker) {
       try {
         return await new Promise((resolve, reject) => {
-          const id = job.id + ':' + Date.now();
+          const id = 'r' + ++reqSeq;
           waiting.set(id, { resolve, reject, progress: (m) => progress(m.stage, m.done, m.total) });
-          const copy = job.orig.slice().buffer;
+          const copy = orig.slice().buffer;
           getWorker().postMessage({ id, bytes: copy, opts }, [copy]);
         });
       } catch (e) {
@@ -185,7 +171,7 @@
     }
     await loadScripts(['engine.js', 'recode.js']);
     try {
-      return await self.PdfSqueeze.squeeze(job.orig.slice(), opts, { recode: self.PdfRecode, progress });
+      return await self.PdfSqueeze.squeeze(orig.slice(), opts, { recode: self.PdfRecode, progress });
     } catch (err) {
       const locked = err instanceof self.PdfSqueeze.EncryptedPDFError || /encrypt/i.test(String(err && err.message));
       throw Object.assign(new Error(String((err && err.message) || err)), { code: locked ? 'locked' : 'broken' });
@@ -232,19 +218,17 @@
   }
 
   // 페이지마다 그림으로 그려서 JPEG 페이지로 된 새 PDF 를 만든다
-  async function rasterize(job, { dpi, quality, gray, password }) {
+  async function rasterize(orig, { dpi, quality, gray, password }, progress) {
     const lib = await pdfjs();
-    job.stage = 'open';
-    drawCard(job);
-    const doc = await openPdf(job.orig, password);
-    job.pages = doc.numPages;
+    progress('open');
+    const pdf = await openPdf(orig, password);
     try {
       const out = await PDFLib.PDFDocument.create();
       const canvas = document.createElement('canvas');
       const g = canvas.getContext('2d', { willReadFrequently: gray });
-      for (let i = 1; i <= doc.numPages; i++) {
-        job.stage = 'pages'; job.done = i - 1; job.total = doc.numPages; drawCard(job);
-        const page = await doc.getPage(i);
+      for (let i = 1; i <= pdf.numPages; i++) {
+        progress('pages', i - 1, pdf.numPages);
+        const page = await pdf.getPage(i);
         const base = page.getViewport({ scale: 1 });
         // 폰 캔버스 한계(약 1,600만 픽셀) 안으로
         let scale = dpi / 72;
@@ -262,10 +246,10 @@
         out.addPage([base.width, base.height]).drawImage(img, { x: 0, y: 0, width: base.width, height: base.height });
         page.cleanup();
       }
-      job.stage = 'save'; drawCard(job);
+      progress('save');
       return await out.save({ useObjectStreams: true });
     } finally {
-      doc.destroy();
+      pdf.destroy();
     }
   }
   function toGray(g, w, h) {
@@ -294,15 +278,15 @@
     return c;
   }
 
-  async function thumb(job) {
-    const bytes = job.out || job.orig;
+  // 열린 파일의 첫 페이지 미리보기
+  async function thumb(d) {
     try {
-      const doc = await openPdf(bytes, job.out ? undefined : job.password);
-      const c = await renderPage(doc, 1, 84);
-      job.pages = doc.numPages;
-      doc.destroy();
-      job.thumb = c.toDataURL('image/jpeg', 0.8);
-      drawCard(job);
+      const pdf = await openPdf(d.orig, d.password);
+      const c = await renderPage(pdf, 1, 84);
+      d.pages = pdf.numPages;
+      pdf.destroy();
+      d.thumb = c.toDataURL('image/jpeg', 0.8);
+      if (d === doc) render();
     } catch (e) { /* 미리보기는 없어도 된다 */ }
   }
 
@@ -447,93 +431,77 @@
   const pct = (ratio) => Math.floor((1 - ratio) * 100);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  function stageText(job) {
-    const n = job.total ? ` ${Math.min(job.done + 1, job.total)}/${job.total}` : '';
-    switch (job.stage) {
+  function stageText(w) {
+    const n = w.total ? ` ${Math.min(w.done + 1, w.total)}/${w.total}` : '';
+    switch (w.stage) {
       case 'images': return `압축 중${n}`;
       case 'pages': return `변환 중${n}`;
       case 'save': return '저장 중';
       default: return '여는 중';
     }
   }
-  function drawCard(job) {
-    let li = document.getElementById('job-' + job.id);
-    if (!li) {
-      li = document.createElement('li');
-      li.className = 'card';
-      li.id = 'job-' + job.id;
-      $('list').appendChild(li);
+  // 같은 내용이면 다시 그리지 않는다 (진행 중에 자주 불려서, 비밀번호 입력도 지워지지 않게)
+  function put(el, html) {
+    if (el._html === html) return;
+    el._html = html;
+    el.innerHTML = html;
+  }
+
+  function render() {
+    const d = doc;
+    $('drop').hidden = !!d;
+    $('doc').hidden = $('opts').hidden = $('res').hidden = !d;
+    if (!d) return;
+    const orig = d.orig ? d.orig.length : d.size;
+
+    put($('docThumb'), d.thumb ? `<img src="${d.thumb}" alt="">` : DOC_ICON);
+    $('docName').textContent = d.name;
+    $('docName').title = d.name;
+    $('docSize').textContent = size(orig) + (d.pages ? ` · ${d.pages}쪽` : '');
+
+    // 단계 버튼마다 그 단계로 줄인 크기
+    const raster = rasterOn();
+    for (const lv of Object.keys(LEVELS)) {
+      const key = keyOf(lv, prefs.gray, raster);
+      const r = d.results.get(key);
+      $('sz-' + lv).textContent = r
+        ? (r.status === 'done' ? size(r.out.length) : r.status === 'same' ? '그대로' : '실패')
+        : d.work && d.work.key === key ? '…' : '';
     }
-    const stale = isStale(job);
-    const orig = job.orig ? job.orig.length : job.file.size;
-    let mid = '';
+    $('raster').checked = raster;
+    $('raster').disabled = !!d.forced;
+
+    const key = curKey();
+    const r = d.results.get(key);
+    let html = '';
     let acts = '';
-    const rasterBtn = '<button class="btn main" data-act="raster" type="button">이미지로 변환</button>';
-    switch (job.status) {
-      case 'wait':
-        mid = `<div class="sizes">${size(orig)}</div><div class="bar work"><i style="width:0"></i></div><p class="note">대기</p>`;
-        break;
-      case 'work': {
-        const pct = job.total ? Math.round((job.done / job.total) * 100) : job.stage === 'save' ? 95 : 5;
-        mid = `<div class="sizes">${size(orig)}</div><div class="bar work"><i style="width:${pct}%"></i></div><p class="note">${stageText(job)}</p>`;
-        break;
-      }
-      case 'done': {
-        const ratio = job.out.length / orig;
-        mid = `<div class="line"><span class="pct">−${pct(ratio)}%</span><span class="sizes">${size(orig)} → <b>${size(job.out.length)}</b></span></div>
-          <div class="bar"><i style="width:${Math.max(2, ratio * 100).toFixed(1)}%"></i></div>`;
-        acts = '<button class="btn main" data-act="save" type="button">저장</button><button class="btn" data-act="cmp" type="button">비교</button>' +
-          (canShare ? '<button class="btn" data-act="share" type="button">공유</button>' : '');
-        break;
-      }
-      case 'same':
-        mid = `<div class="sizes">${size(orig)}</div><div class="bar"><i style="width:100%"></i></div>
-          <p class="note warn">더 줄일 수 없음</p>`;
-        if (job.mode !== 'raster') acts = rasterBtn;
-        break;
-      case 'locked':
-        mid = `<div class="sizes">${size(orig)}</div><p class="note warn">잠긴 PDF</p>`;
-        acts = rasterBtn;
-        break;
-      case 'broken':
-        mid = `<div class="sizes">${size(orig)}</div><p class="note warn">그대로는 못 여는 PDF</p>`;
-        acts = rasterBtn;
-        break;
-      case 'password':
-        mid = `<div class="sizes">${size(orig)}</div><p class="note warn">${job.badPw ? '비밀번호가 틀렸어' : '비밀번호 필요'}</p>
-          <form class="pw" data-pw><input type="password" name="pw" autocomplete="off" aria-label="PDF 비밀번호" placeholder="비밀번호"><button class="btn main" type="submit">열기</button></form>`;
-        break;
-      case 'fail':
-        mid = `<div class="sizes">${size(orig)}</div><p class="note warn">실패${job.note ? ': ' + esc(job.note) : ''}</p>`;
-        break;
-    }
-    if (stale) acts = '<button class="btn" data-act="again" type="button">다시</button>' + acts;
-    acts += '<button class="btn x" data-act="del" type="button" aria-label="목록에서 빼기">✕</button>';
-    li.innerHTML = `<div class="thumb">${job.thumb ? `<img src="${job.thumb}" alt="">` : DOC_ICON}</div>
-      <div><div class="name" title="${esc(job.name)}">${esc(job.name)}</div>${mid}</div>
-      <div class="acts">${acts}</div>`;
-  }
-
-  // 끝난 뒤에 설정이 바뀌었는지
-  function isStale(job) {
-    if (job.status !== 'done' && job.status !== 'same') return false;
-    const s = settings();
-    return job.key !== keyOf({ ...s, raster: s.raster || !!job.forced });
-  }
-
-  function renderAll() {
-    for (const j of jobs) if (j.status === 'done' || j.status === 'same') drawCard(j);
-    $('res').hidden = jobs.length === 0;
-    const stale = jobs.some(isStale);
-    $('again').classList.toggle('show', stale);
-    const finished = jobs.filter((j) => j.status === 'done' || j.status === 'same');
-    if (finished.length > 1) {
-      const a = finished.reduce((s, j) => s + j.orig.length, 0);
-      const b = finished.reduce((s, j) => s + (j.out ? j.out.length : j.orig.length), 0);
-      $('sum').innerHTML = `합계 ${size(a)} → ${size(b)} <b>−${pct(b / a)}%</b>`;
+    if (d.fatal) {
+      html = `<p class="note warn">실패: ${esc(d.fatal)}</p>`;
+    } else if (d.block) {
+      html = `<p class="note warn">${d.block === 'badpw' ? '비밀번호가 틀렸어' : '비밀번호 필요'}</p>
+        <form class="pw" id="pwForm"><input type="password" name="pw" autocomplete="off" aria-label="PDF 비밀번호" placeholder="비밀번호"><button class="btn main" type="submit">열기</button></form>`;
+    } else if (r && r.status === 'done') {
+      const ratio = r.out.length / orig;
+      html = `<div class="line"><span class="pct">−${pct(ratio)}%</span><span class="sizes">${size(orig)} → <b>${size(r.out.length)}</b></span></div>
+        <div class="bar"><i style="width:${Math.max(2, ratio * 100).toFixed(1)}%"></i></div>`;
+      acts = '<button class="btn main" data-act="save" type="button">저장</button><button class="btn" data-act="cmp" type="button">비교</button>' +
+        (canShare ? '<button class="btn" data-act="share" type="button">공유</button>' : '');
+    } else if (r && r.status === 'same') {
+      html = `<div class="line"><span class="state">더 줄일 수 없음</span><span class="sizes">${size(orig)}</span></div>
+        <div class="bar"><i style="width:100%"></i></div>`;
+    } else if (r) {
+      html = `<p class="note warn">실패: ${esc(r.note)}</p>`;
     } else {
-      $('sum').textContent = '';
+      const w = d.work && d.work.key === key ? d.work : null;
+      const p = w ? (w.total ? Math.round((w.done / w.total) * 100) : w.stage === 'save' ? 95 : 5) : 0;
+      html = `<div class="line"><span class="state">${w ? stageText(w) : '대기'}</span><span class="sizes">${size(orig)}</span></div>
+        <div class="bar work"><i style="width:${p}%"></i></div>`;
     }
+    if (!d.fatal && !d.block && (d.forced === 'locked' || d.forced === 'broken')) {
+      html += `<p class="note">${d.forced === 'locked' ? '잠긴 PDF라 이미지로 변환' : '그대로 못 열어서 이미지로 변환'}</p>`;
+    }
+    put($('out'), html);
+    put($('acts'), acts);
   }
 
   // ── 비교 창 ───────────────────────────────────────────────────────────
@@ -613,42 +581,30 @@
     drop.classList.remove('over');
     addFiles(e.dataTransfer?.files);
   });
-  document.querySelectorAll('input[name=level]').forEach((r) => r.addEventListener('change', saveSettings));
-  $('gray').addEventListener('change', saveSettings);
-  $('raster').addEventListener('change', saveSettings);
-  $('again').addEventListener('click', () => {
-    for (const j of jobs) if (isStale(j)) queue(j, false);
-    renderAll();
-  });
+  document.querySelectorAll('input[name=level]').forEach((r) => r.addEventListener('change', changeSettings));
+  $('gray').addEventListener('change', changeSettings);
+  $('raster').addEventListener('change', changeSettings);
+  $('pick2').addEventListener('click', () => $('file').click());
 
-  $('list').addEventListener('click', (e) => {
+  $('acts').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');
-    if (!b) return;
-    const job = jobs.find((j) => 'job-' + j.id === b.closest('.card').id);
-    if (!job) return;
-    switch (b.dataset.act) {
-      case 'save': save(job); break;
-      case 'share': share(job); break;
-      case 'cmp': openCompare(job); break;
-      case 'raster': queue(job, true); break;
-      case 'again': queue(job, false); break;
-      case 'del': {
-        jobs.splice(jobs.indexOf(job), 1);
-        const i = pending.indexOf(job);
-        if (i >= 0) pending.splice(i, 1);
-        document.getElementById('job-' + job.id)?.remove();
-        renderAll();
-        break;
-      }
-    }
+    const r = doc && doc.results.get(curKey());
+    if (!b || !r || !r.out) return;
+    const item = { name: doc.name, orig: doc.orig, out: r.out, password: doc.password };
+    if (b.dataset.act === 'save') save(item);
+    else if (b.dataset.act === 'share') share(item);
+    else if (b.dataset.act === 'cmp') openCompare(item);
   });
-  $('list').addEventListener('submit', (e) => {
-    const form = e.target.closest('form[data-pw]');
-    if (!form) return;
+  $('out').addEventListener('submit', (e) => {
+    if (e.target.id !== 'pwForm') return;
     e.preventDefault();
-    const job = jobs.find((j) => 'job-' + j.id === form.closest('.card').id);
-    const pw = form.elements.pw.value;
-    if (job && pw) queue(job, true, pw);
+    const pw = e.target.elements.pw.value;
+    if (!pw || !doc) return;
+    doc.password = pw;
+    doc.block = null;
+    doc.forced ||= 'password';
+    thumb(doc);
+    pump();
   });
 
   $('cmp').addEventListener('close', closeCompare);
@@ -678,5 +634,5 @@
     window.pdfAppShared(); // 앱이 켜지면서 받은 파일이 있으면 가져온다
   }
 
-  renderAll();
+  render();
 }
