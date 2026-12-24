@@ -1178,7 +1178,8 @@
     var big = w.grade === 'boss' || w.grade === 'legend', col = ENC_COLOR[w.grade];
     var pre = big ? 1100 : 0, REVEAL = pre + 1300, END = pre + 2700;
     var sp = D.SPECIES[w.id], m = Sprite.measure(w.id);
-    var fit = 190 / Math.max(m.w, m.h), sc = fit >= 1 ? Math.floor(fit) : fit;
+    // 누구든 똑같이 2배: 칸에 맞춰 키우면 작은 디지몬이 거대 디지몬보다 크게 나온다. 가장 큰 그림(128px)도 256px 로 들어간다
+    var sc = 2, FEET = 278; // FEET: 발이 이 아래로 내려가면 이름 글자와 겹친다
     var sparks = [];
     for (var i = 0; i < 40; i++) sparks.push([Math.random() * W, Math.random() * H, 0.5 + Math.random() * 1.5, Math.random() * 6.28]);
     var t0 = performance.now(), shook = false, fin = false;
@@ -1260,7 +1261,7 @@
       if (u > 300) {
         var z = u < 1300 ? 0.35 + 0.65 * ease((u - 300) / 1000) : 1 + 0.12 * Math.max(0, 1 - (u - 1300) / 250);
         var s2 = sc * z, dw = m.w * s2, dh = m.h * s2;
-        Sprite.draw(x, w.id, Math.round(W / 2 - dw / 2), Math.round(170 - dh / 2), s2,
+        Sprite.draw(x, w.id, Math.round(W / 2 - dw / 2), Math.round(Math.min(170 + dh / 2, FEET) - dh), s2,
           { anim: 'idle', silhouette: u < 1300, flip: false });
       }
       // 번쩍
