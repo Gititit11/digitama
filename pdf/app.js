@@ -1,7 +1,9 @@
 // PDF 용량 줄이기 — 화면
 // 보통은 worker.js(엔진)가 그림만 줄이고, '그림으로' 모드나 잠긴 PDF 는 PDF.js 로 페이지를 그려서 새로 만든다.
+// 안드로이드 앱(pdf/android) 안에서는 window.PdfApp 으로 저장·공유·받은 파일·업데이트를 앱에 맡긴다.
 {
   const $ = (id) => document.getElementById(id);
+  const app = window.PdfApp || null;
 
   // 압축 정도. maxDim: 그림 긴 변 최대 픽셀, quality: JPEG 화질, dpi: '그림으로' 모드 해상도
   const LEVELS = {
@@ -130,40 +132,75 @@
   }
 
   // ── 보통 모드: 워커에서 그림만 줄이기 ──────────────────────────────────
+  // 워커를 못 띄우는 곳(일부 앱 속 브라우저)에서는 같은 엔진을 화면에서 돌린다 (조금 버벅일 수 있다)
   let worker = null;
+  let noWorker = false;
   const waiting = new Map();
   function getWorker() {
     if (worker) return worker;
-    worker = new Worker(new URL('worker.js', import.meta.url));
-    worker.onmessage = (e) => {
-      const m = e.data;
-      const w = waiting.get(m.id);
-      if (!w) return;
-      if (m.type === 'progress') return w.progress(m);
-      waiting.delete(m.id);
-      if (m.type === 'done') w.resolve({ bytes: new Uint8Array(m.bytes), report: m.report });
-      else w.reject(Object.assign(new Error(m.message), { code: m.code }));
-    };
-    // 메모리가 모자라 워커가 죽으면 기다리던 일을 실패로 돌리고 다음에 새로 만든다
-    worker.onerror = (e) => {
-      e.preventDefault?.();
-      for (const w of waiting.values()) w.reject(new Error('파일이 너무 커서 이 기기에서 처리하지 못했어'));
+    const w = new Worker(new URL('worker.js', import.meta.url));
+    w.ready = false;
+    const fail = (code, msg) => {
+      for (const x of waiting.values()) x.reject(Object.assign(new Error(msg), { code }));
       waiting.clear();
-      worker.terminate();
-      worker = null;
+      w.terminate();
+      if (worker === w) worker = null;
     };
-    return worker;
+    // 10초 안에 준비됐다는 말이 없으면 못 쓰는 것으로 본다
+    const timer = setTimeout(() => { if (!w.ready) fail('noworker', 'worker did not start'); }, 10000);
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'ready') { w.ready = true; clearTimeout(timer); return; }
+      const x = waiting.get(m.id);
+      if (!x) return;
+      if (m.type === 'progress') return x.progress(m);
+      waiting.delete(m.id);
+      if (m.type === 'done') x.resolve({ bytes: new Uint8Array(m.bytes), report: m.report });
+      else x.reject(Object.assign(new Error(m.message), { code: m.code }));
+    };
+    // 뜨지도 못했으면 화면에서 돌리고, 일하다 죽었으면(메모리 부족) 실패로 돌린 뒤 다음에 새로 만든다
+    w.onerror = (e) => {
+      e.preventDefault?.();
+      clearTimeout(timer);
+      if (w.ready) fail('crash', '파일이 너무 커서 이 기기에서 처리하지 못했어');
+      else fail('noworker', 'worker did not start');
+    };
+    worker = w;
+    return w;
   }
-  function smart(job, opts) {
-    return new Promise((resolve, reject) => {
-      const id = job.id + ':' + Date.now();
-      waiting.set(id, {
-        resolve, reject,
-        progress: (m) => { job.stage = m.stage; job.done = m.done; job.total = m.total; drawCard(job); },
-      });
-      const copy = job.orig.slice().buffer;
-      getWorker().postMessage({ id, bytes: copy, opts }, [copy]);
-    });
+  async function smart(job, opts) {
+    const progress = (stage, done, total) => { job.stage = stage; job.done = done; job.total = total; drawCard(job); };
+    if (!noWorker) {
+      try {
+        return await new Promise((resolve, reject) => {
+          const id = job.id + ':' + Date.now();
+          waiting.set(id, { resolve, reject, progress: (m) => progress(m.stage, m.done, m.total) });
+          const copy = job.orig.slice().buffer;
+          getWorker().postMessage({ id, bytes: copy, opts }, [copy]);
+        });
+      } catch (e) {
+        if (e.code !== 'noworker') throw e;
+        noWorker = true;
+      }
+    }
+    await loadScripts(['engine.js', 'recode.js']);
+    try {
+      return await self.PdfSqueeze.squeeze(job.orig.slice(), opts, { recode: self.PdfRecode, progress });
+    } catch (err) {
+      const locked = err instanceof self.PdfSqueeze.EncryptedPDFError || /encrypt/i.test(String(err && err.message));
+      throw Object.assign(new Error(String((err && err.message) || err)), { code: locked ? 'locked' : 'broken' });
+    }
+  }
+  let scriptsP = null;
+  function loadScripts(names) {
+    scriptsP ||= names.reduce((p, name) => p.then(() => new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = new URL(name, import.meta.url).href;
+      el.onload = resolve;
+      el.onerror = () => reject(new Error(name + ' 를 불러오지 못했어'));
+      document.head.appendChild(el);
+    })), Promise.resolve());
+    return scriptsP;
   }
 
   // ── PDF.js (그림으로 모드, 미리보기, 비교) ─────────────────────────────
@@ -275,6 +312,13 @@
   async function save(job) {
     const blob = new Blob([job.out], { type: 'application/pdf' });
     const filename = outName(job.name);
+    if (app) {
+      toast('저장하는 중…');
+      const r = await toApp(job, 'save');
+      if (r.status === 'saved') toast(r.detail ? `다운로드 폴더에 저장했어: ${r.detail}` : '저장했어');
+      else if (r.status !== 'cancel') toast('저장하지 못했어');
+      return;
+    }
     if (downloadsP) {
       const dl = await downloadsP;
       if (!dl) return toast('여기서는 저장할 수 없어. 브라우저에서 열어 줘');
@@ -298,13 +342,101 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
-  const canShare = !downloadsP && !!navigator.canShare && (() => {
+  const canShare = !!app || (!downloadsP && !!navigator.canShare && (() => {
     try { return navigator.canShare({ files: [new File([new Uint8Array(1)], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { return false; }
-  })();
+  })());
   async function share(job) {
+    if (app) {
+      const r = await toApp(job, 'share');
+      if (r.status === 'fail') toast('공유하지 못했어');
+      return;
+    }
     const file = new File([job.out], outName(job.name), { type: 'application/pdf' });
     try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어'); }
   }
+
+  // 앱에 줄인 PDF 를 넘긴다. 다리(JavascriptInterface)는 글자만 받아서 base64 조각으로 나눠 보낸다
+  const appDone = new Map();
+  window.onPdfAppDone = (token, status, detail) => {
+    const resolve = appDone.get(token);
+    appDone.delete(token);
+    if (resolve) resolve({ status, detail });
+  };
+  async function toApp(job, action) {
+    try {
+      const token = app.begin(outName(job.name));
+      if (!token) throw new Error('begin');
+      const blob = new Blob([job.out]);
+      const CHUNK = 768 * 1024;
+      for (let i = 0; i < blob.size; i += CHUNK) {
+        if (!app.chunk(token, await base64(blob.slice(i, i + CHUNK)))) throw new Error('chunk');
+      }
+      const result = new Promise((resolve) => appDone.set(token, resolve));
+      app.finish(token, action);
+      return await result;
+    } catch (e) {
+      console.error(e);
+      return { status: 'fail', detail: String(e.message || e) };
+    }
+  }
+  function base64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(',') + 1));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+
+  // 다른 앱에서 '공유'로 보낸 PDF: 앱이 받아 두면 목록을 가져와 /incoming/ 주소에서 읽는다
+  window.pdfAppShared = async () => {
+    let list = [];
+    try { list = JSON.parse(app.takeShared()); } catch (e) { /* 없으면 그만 */ }
+    const files = [];
+    for (const it of list) {
+      try {
+        const blob = await (await fetch(it.url)).blob();
+        files.push(new File([blob], it.name, { type: 'application/pdf' }));
+      } catch (e) { /* 못 읽은 것은 건너뛴다 */ }
+    }
+    if (files.length) addFiles(files);
+    else if (list.length) toast('받은 파일을 읽지 못했어');
+  };
+  window.pdfAppToast = (msg) => toast(msg);
+  // 앱의 뒤로 가기: 비교 창이 열려 있으면 닫고 true
+  window.pdfAppBack = () => {
+    if (!$('cmp').open) return false;
+    $('cmp').close();
+    return true;
+  };
+
+  // ── 앱 업데이트 (APK 에서만) ──────────────────────────────────────────
+  // 켤 때와 다시 볼 때 새 버전이 있는지 묻고, 있으면 아래에 버튼을 띄운다. 누르면 앱이 APK 를 받아 설치 화면을 연다
+  const appVersion = app ? (() => { try { return app.version(); } catch (e) { return ''; } })() : '';
+  const verNum = (v) => { const m = /(\d+)\s*$/.exec(v || ''); return m ? +m[1] : 0; };
+  let updLast = 0;
+  function checkUpdate() {
+    if (!app || !appVersion || Date.now() - updLast < 30 * 60000) return;
+    updLast = Date.now();
+    try { app.check(); } catch (e) { /* 그만 */ }
+  }
+  window.onAppUpdate = (json) => {
+    let info = null;
+    try { info = JSON.parse(json); } catch (e) { /* 그만 */ }
+    if (!info || verNum(info.version) <= verNum(appVersion)) return;
+    const b = $('appUpdate');
+    b.textContent = `새 버전 v${info.version} · 업데이트`;
+    b.disabled = false;
+    b.hidden = false;
+  };
+  window.onAppUpdateProgress = (p) => {
+    const b = $('appUpdate');
+    b.disabled = false;
+    if (p === 'perm') b.textContent = '설치 허용을 켠 뒤 다시 눌러 줘';
+    else if (p === 'fail') b.textContent = '받지 못했어 · 다시 시도';
+    else if (p === 'done') b.textContent = '설치 화면에서 설치를 눌러 줘';
+    else { b.disabled = true; b.textContent = `받는 중 ${p}%`; }
+  };
 
   // ── 그리기 ────────────────────────────────────────────────────────────
   function size(n) {
@@ -546,6 +678,21 @@
     if (e.key === 'ArrowLeft') $('pPrev').click();
     if (e.key === 'ArrowRight') $('pNext').click();
   });
+
+  if (app) {
+    document.documentElement.classList.add('in-app');
+    $('dropHint').textContent = "다른 앱에서 '공유 → PDF 줄이기'로 보내도 돼";
+    if (appVersion) $('appVer').textContent = `앱 v${appVersion}`;
+    $('appUpdate').addEventListener('click', () => {
+      const b = $('appUpdate');
+      b.disabled = true;
+      b.textContent = '받는 중…';
+      try { app.install(); } catch (e) { window.onAppUpdateProgress('fail'); }
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+    setTimeout(checkUpdate, 1500);
+    window.pdfAppShared(); // 앱이 켜지면서 받은 파일이 있으면 가져온다
+  }
 
   renderAll();
 }

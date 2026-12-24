@@ -3,6 +3,16 @@
 무거운 PDF 를 브라우저 안에서 바로 가볍게 만드는 웹앱입니다. 파일은 어디에도 올라가지 않고,
 열어 둔 기기 안에서만 처리됩니다. 폰·컴퓨터 브라우저 어디서나 됩니다.
 
+**안드로이드 앱 받기**: https://github.com/Gititit11/digitama/releases/download/pdf-latest/pdf-shrink.apk
+(폰에서 누르면 받아짐 → 설치. 처음 한 번은 '출처를 알 수 없는 앱' 허용이 필요)
+
+앱에서는 이런 것이 더 됩니다.
+- 다른 앱(카톡, 파일, 메일 등)에서 PDF 를 **공유 → PDF 줄이기** 로 보내면 바로 줄입니다. 파일 앱의 '다른 앱으로 열기' 도 됩니다
+- **저장**을 누르면 다운로드 폴더에 바로 들어갑니다 (안드로이드 9 이하는 저장할 곳을 고르는 창이 뜸)
+- **공유**로 줄인 PDF 를 다른 앱에 바로 보냅니다
+- 새 버전이 나오면 아래쪽에 **새 버전 · 업데이트** 버튼이 뜹니다. 누르면 앱이 APK 를 받아 설치 화면을 띄우고,
+  '설치' 만 누르면 됩니다 (처음 한 번은 '이 앱에서 설치 허용'을 켜야 함). 릴리스에 함께 올라가는 `version.json` 으로 새 버전을 압니다
+
 ## 쓰는 법
 
 1. **PDF 고르기**를 누르거나 PDF 를 끌어 놓습니다 (여러 개도 한 번에)
@@ -42,12 +52,19 @@
 |---|---|
 | `index.html` | 화면과 스타일 |
 | `app.js` | 파일 받기, 작업 순서, 결과 카드, 비교 창, 저장. '그림으로' 모드는 PDF.js 로 페이지를 그려서 만든다 |
-| `worker.js` | 화면이 멈추지 않게 압축을 따로 돌리는 워커. 그림을 OffscreenCanvas 로 줄여 JPEG 로 굽는다 |
+| `worker.js` | 화면이 멈추지 않게 압축을 따로 돌리는 워커. 워커를 못 띄우는 곳에서는 app.js 가 같은 엔진을 화면에서 돌린다 |
 | `engine.js` | 압축 엔진 (pdf-lib 위). 브라우저 워커와 node 시험이 같이 쓴다 |
+| `recode.js` | 그림을 OffscreenCanvas 로 줄여 JPEG 로 다시 굽기 |
 | `vendor/pdf-lib.min.js` | [pdf-lib](https://pdf-lib.js.org/) 1.17.1 (MIT) |
 | `vendor/pdf.min.js`, `vendor/pdf.worker.min.js` | [PDF.js](https://mozilla.github.io/pdf.js/) 4.10.38 legacy 빌드 (Apache-2.0) |
 | `vendor/cmaps.json` | PDF.js 의 한·중·일 글꼴 표(CMap) 168개를 파일 하나로 묶은 것. 글꼴이 안 들어 있는 한글 PDF 를 그릴 때만 읽는다 |
 | `test/engine.test.js` | 엔진 시험 |
+| `android/` | 안드로이드 앱. 웹 파일을 APK 안에 넣고 WebView 로 띄운다 (`MainActivity.java`: 파일 고르기, 공유로 받기, 저장·공유, 앱 업데이트) |
+| `tools/build-icons.py` | 앱 아이콘 만들기 |
+
+APK 는 `pdf/` 가 바뀌어 올라가면 깃허브 액션(`.github/workflows/pdf-apk.yml`)이 만들어서 릴리스 `pdf-latest` 에 올립니다.
+웹앱과 앱은 `window.PdfApp` 으로 이야기합니다. 줄인 PDF 는 base64 조각으로 넘기고, 공유로 받은 PDF 는 앱이 캐시에 복사해
+`/incoming/번호.pdf` 주소로 내주면 웹앱이 읽어 갑니다.
 
 ## 시험
 

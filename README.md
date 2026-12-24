@@ -8,5 +8,8 @@
 
 ## PDF 용량 줄이기
 
-무거운 PDF 를 브라우저 안에서 바로 가볍게 만드는 웹앱입니다. 파일은 기기 밖으로 나가지 않습니다.
+무거운 PDF 를 폰 안에서 바로 가볍게 만드는 앱입니다. 파일은 기기 밖으로 나가지 않습니다.
+
+**안드로이드 앱 받기**: https://github.com/Gititit11/digitama/releases/download/pdf-latest/pdf-shrink.apk
+
 쓰는 법과 구성은 [pdf/README.md](pdf/README.md) 에 있습니다.

@@ -12,6 +12,7 @@
 :root{color-scheme:dark;--sea:#0a2540;--sea2:#0e3053;--deep:#071a2e;--sky:#8fd3ff;--pink:#ff5c8a;--ink:#fff;--mute:rgba(255,255,255,.7);--line:rgba(143,211,255,.28);
   --font:'Hanken Grotesk','IBM Plex Sans KR',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{background:var(--sea)}
 body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.55 var(--font);overflow-x:clip;-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:anywhere}
 button,input{font:inherit;color:inherit}
@@ -95,6 +96,8 @@ h1{font-weight:300;font-size:clamp(36px,6vw,52px);line-height:1.05;margin:0 0 16
 .pw input{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--deep)}
 footer{background:var(--deep);color:var(--mute);font-size:13px;padding:0 0 28px}
 footer a{color:var(--sky)}
+footer .app{display:none;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:0 0 12px}
+.in-app footer .app{display:flex}
 
 /* 비교 창 */
 dialog{width:min(980px,100vw);max-width:100vw;height:min(100dvh,1000px);max-height:100dvh;margin:auto;padding:0;border:0;border-radius:18px;background:var(--deep);color:var(--ink)}
@@ -126,7 +129,7 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
       <h1>PDF 용량 줄이기</h1>
       <p class="lead">무거운 PDF를 넣으면 글자는 그대로 두고 사진·그림만 알맞게 줄여서 가볍게 만들어. 메일이나 메신저 용량 제한에 걸릴 때 쓰면 돼.</p>
       <p class="safe"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-        <span>파일은 어디에도 올라가지 않아. 이 기기 브라우저 안에서만 줄여.</span></p>
+        <span>파일은 어디에도 올라가지 않아. 이 기기 안에서만 줄여.</span></p>
     </div>
     <label id="drop" for="file">
       <svg class="art" viewBox="0 0 260 150" fill="none" aria-hidden="true">
@@ -151,7 +154,7 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
         </g>
       </svg>
       <span class="pick">PDF 고르기</span>
-      <p>여기로 끌어 놓아도 돼 · 여러 개도 한 번에</p>
+      <p id="dropHint">여기로 끌어 놓아도 돼 · 여러 개도 한 번에</p>
       <input id="file" type="file" accept="application/pdf,.pdf" multiple>
     </label>
   </div>
@@ -188,7 +191,10 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
 </section>
 
 <footer>
-  <div class="wrap">PDF를 읽고 쓰는 데 <a href="https://pdf-lib.js.org/">pdf-lib</a>과 <a href="https://mozilla.github.io/pdf.js/">PDF.js</a>를 써.</div>
+  <div class="wrap">
+    <p class="app"><span id="appVer"></span><button class="btn main" id="appUpdate" type="button" hidden></button></p>
+    PDF를 읽고 쓰는 데 <a href="https://pdf-lib.js.org/">pdf-lib</a>과 <a href="https://mozilla.github.io/pdf.js/">PDF.js</a>를 써.
+  </div>
 </footer>
 
 <dialog id="cmp" aria-labelledby="cmpName">
