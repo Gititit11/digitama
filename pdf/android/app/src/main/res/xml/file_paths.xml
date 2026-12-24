@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider 로 다른 앱에 넘기는 자리 (캐시 폴더 안)
+     share: 공유할 줄인 PDF, updates: 앱 업데이트로 받은 APK -->
+<paths>
+    <cache-path name="share" path="share/" />
+    <cache-path name="updates" path="updates/" />
+</paths>
