@@ -26,9 +26,6 @@ section{width:100%}
 .top .wrap{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr);align-items:center}
 @media(min-width:820px){.top .wrap{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
 h1{font-weight:300;font-size:clamp(36px,6vw,52px);line-height:1.05;margin:0 0 16px;letter-spacing:-.01em}
-.lead{color:var(--mute);margin:0 0 20px;max-width:30em}
-.safe{display:flex;gap:10px;align-items:flex-start;color:var(--sky);font-size:15px;margin:0}
-.safe svg{flex:none;margin-top:3px}
 #drop{position:relative;display:grid;place-items:center;gap:14px;text-align:center;min-height:clamp(240px,34vw,320px);padding:28px 20px;
   border:2px dashed var(--line);border-radius:22px;background:var(--deep);transition:border-color .15s,background .15s}
 #drop.over{border-color:var(--pink);background:#0b2038}
@@ -44,12 +41,10 @@ h1{font-weight:300;font-size:clamp(36px,6vw,52px);line-height:1.05;margin:0 0 16
 .opts h2,.res h2{font-size:15px;font-weight:600;margin:0 0 10px;color:var(--mute)}
 .levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 @media(max-width:560px){.levels{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.levels label{position:relative;display:block;padding:12px 14px;border-radius:14px;border:1px solid var(--line);cursor:pointer;min-height:64px}
+.levels label{position:relative;display:flex;align-items:center;justify-content:center;padding:10px;border-radius:14px;border:1px solid var(--line);cursor:pointer;min-height:48px}
 .levels input{position:absolute;opacity:0;pointer-events:none}
 .levels b{display:block;font-size:17px;font-weight:600}
-.levels span{display:block;font-size:13px;color:var(--mute);line-height:1.35}
 .levels label:has(input:checked){background:var(--sky);border-color:var(--sky);color:var(--sea)}
-.levels label:has(input:checked) span{color:#123a5e}
 .levels label:has(input:focus-visible){outline:3px solid var(--pink);outline-offset:2px}
 .toggles{display:flex;flex-wrap:wrap;gap:10px 28px}
 .tg{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
@@ -60,7 +55,7 @@ h1{font-weight:300;font-size:clamp(36px,6vw,52px);line-height:1.05;margin:0 0 16
 .tg small{display:block;color:var(--mute);font-size:13px;line-height:1.3}
 
 /* 아래 띠: 결과 */
-.res{background:var(--deep);padding:28px 0 48px;min-height:40vh}
+.res{background:var(--deep);padding:28px 0 48px}
 .res .head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:14px}
 .res .head h2{margin:0}
 #sum{font-size:15px;color:var(--mute)}
@@ -68,7 +63,6 @@ h1{font-weight:300;font-size:clamp(36px,6vw,52px);line-height:1.05;margin:0 0 16
 #again{display:none}
 #again.show{display:inline-flex}
 #list{display:grid;gap:12px;list-style:none;margin:0;padding:0}
-#empty{color:var(--mute);margin:8px 0 0}
 .card{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px 16px;padding:16px;border-radius:18px;background:var(--sea)}
 @media(min-width:720px){.card{grid-template-columns:84px minmax(0,1fr) auto;align-items:center}}
 .thumb{width:72px;aspect-ratio:3/4;border-radius:8px;background:#fff;overflow:hidden;display:grid;place-items:center;align-self:start}
@@ -94,10 +88,9 @@ h1{font-weight:300;font-size:clamp(36px,6vw,52px);line-height:1.05;margin:0 0 16
 .btn[disabled]{opacity:.45;cursor:default}
 .pw{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .pw input{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--deep)}
-footer{background:var(--deep);color:var(--mute);font-size:13px;padding:0 0 28px}
-footer a{color:var(--sky)}
-footer .app{display:none;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:0 0 12px}
-.in-app footer .app{display:flex}
+footer{display:none;background:var(--deep);color:var(--mute);font-size:13px;padding:16px 0 28px}
+.in-app footer{display:block}
+footer .app{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:0}
 
 /* 비교 창 */
 dialog{width:min(980px,100vw);max-width:100vw;height:min(100dvh,1000px);max-height:100dvh;margin:auto;padding:0;border:0;border-radius:18px;background:var(--deep);color:var(--ink)}
@@ -127,9 +120,6 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
   <div class="wrap">
     <div>
       <h1>PDF 용량 줄이기</h1>
-      <p class="lead">무거운 PDF를 넣으면 글자는 그대로 두고 사진·그림만 알맞게 줄여서 가볍게 만들어. 메일이나 메신저 용량 제한에 걸릴 때 쓰면 돼.</p>
-      <p class="safe"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-        <span>파일은 어디에도 올라가지 않아. 이 기기 안에서만 줄여.</span></p>
     </div>
     <label id="drop" for="file">
       <svg class="art" viewBox="0 0 260 150" fill="none" aria-hidden="true">
@@ -154,7 +144,6 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
         </g>
       </svg>
       <span class="pick">PDF 고르기</span>
-      <p id="dropHint">여기로 끌어 놓아도 돼 · 여러 개도 한 번에</p>
       <input id="file" type="file" accept="application/pdf,.pdf" multiple>
     </label>
   </div>
@@ -163,29 +152,28 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
 <section class="opts">
   <div class="wrap">
     <div>
-      <h2 id="lvh">얼마나 줄일까</h2>
+      <h2 id="lvh">압축 정도</h2>
       <div class="levels" role="radiogroup" aria-labelledby="lvh">
-        <label><input type="radio" name="level" id="lv-low" value="low"><b>약하게</b><span>화질 거의 그대로</span></label>
-        <label><input type="radio" name="level" id="lv-medium" value="medium" checked><b>보통</b><span>대부분 이걸로 충분</span></label>
-        <label><input type="radio" name="level" id="lv-high" value="high"><b>강하게</b><span>메일·메신저로 보낼 때</span></label>
-        <label><input type="radio" name="level" id="lv-max" value="max"><b>최대</b><span>화질보다 용량</span></label>
+        <label><input type="radio" name="level" id="lv-low" value="low"><b>약하게</b></label>
+        <label><input type="radio" name="level" id="lv-medium" value="medium" checked><b>보통</b></label>
+        <label><input type="radio" name="level" id="lv-high" value="high"><b>강하게</b></label>
+        <label><input type="radio" name="level" id="lv-max" value="max"><b>최대</b></label>
       </div>
     </div>
     <div class="toggles">
-      <label class="tg"><input type="checkbox" id="gray"><span>흑백으로<small>사진·그림을 흑백으로 바꿔서 더 줄여</small></span></label>
-      <label class="tg"><input type="checkbox" id="raster"><span>페이지를 통째로 그림으로<small>스캔본에 효과가 커. 대신 글자 검색·복사는 안 돼</small></span></label>
+      <label class="tg"><input type="checkbox" id="gray"><span>흑백</span></label>
+      <label class="tg"><input type="checkbox" id="raster"><span>이미지로 변환<small>글자 복사 안 됨</small></span></label>
     </div>
   </div>
 </section>
 
-<section class="res">
+<section class="res" id="res" hidden>
   <div class="wrap">
     <div class="head">
       <h2>결과</h2>
       <span id="sum"></span>
-      <button class="btn" id="again" type="button">바뀐 설정으로 다시 줄이기</button>
+      <button class="btn" id="again" type="button">모두 다시</button>
     </div>
-    <p id="empty">아직 고른 파일이 없어. 위에서 PDF를 골라 줘.</p>
     <ul id="list"></ul>
   </div>
 </section>
@@ -193,7 +181,6 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
 <footer>
   <div class="wrap">
     <p class="app"><span id="appVer"></span><button class="btn main" id="appUpdate" type="button" hidden></button></p>
-    PDF를 읽고 쓰는 데 <a href="https://pdf-lib.js.org/">pdf-lib</a>과 <a href="https://mozilla.github.io/pdf.js/">PDF.js</a>를 써.
   </div>
 </footer>
 
@@ -206,7 +193,7 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
     <div class="dbar">
       <div class="seg" role="group" aria-label="어느 쪽을 볼까">
         <button type="button" id="vOrig" aria-pressed="false">원본</button>
-        <button type="button" id="vOut" aria-pressed="true">줄인 것</button>
+        <button type="button" id="vOut" aria-pressed="true">압축</button>
       </div>
       <div class="pager">
         <button class="btn x" id="pPrev" type="button" aria-label="앞 페이지">‹</button>
@@ -214,8 +201,8 @@ dialog::backdrop{background:rgba(3,10,20,.75)}
         <button class="btn x" id="pNext" type="button" aria-label="다음 페이지">›</button>
       </div>
       <div class="seg" role="group" aria-label="크기">
-        <button type="button" id="zFit" aria-pressed="true">화면에 맞춤</button>
-        <button type="button" id="zBig" aria-pressed="false">크게</button>
+        <button type="button" id="zFit" aria-pressed="true">맞춤</button>
+        <button type="button" id="zBig" aria-pressed="false">확대</button>
       </div>
     </div>
     <div id="view" class="fit"><div id="vmsg">불러오는 중…</div></div>
