@@ -289,7 +289,7 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 
 /* 진화 연출 */
 .evo { align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #07080a; }
-.evo canvas { width: 160px; height: 160px; background: var(--lcd); border-radius: 18px; }
+.evo canvas { width: 208px; height: 208px; background: var(--lcd); border-radius: 18px; }
 .evo-kind { font-size: 14px; font-weight: 700; color: var(--brand); margin: 0; letter-spacing: .1em; }
 .evo-name { font-size: 22px; font-weight: 800; margin: 0; text-align: center; }
 .evo .btn { min-width: 160px; margin-top: 8px; }

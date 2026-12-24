@@ -103,13 +103,13 @@
     x.px = PX; // Sprite.draw 가 한 점을 정수 칸으로 맞출 때 쓴다
     return x;
   }
-  // 캔버스 가운데에 정수 배율로 크게 그린다
+  // 캔버스 가운데에 정수 배율로 크게 그린다. o.even 이면 누구든 1배로 그려 디지몬끼리 덩치 비율을 지킨다 (진화 화면)
   var pictures = [];
   function picture(c, id, o) {
     pictures = pictures.filter(function (p) { return p[0] !== c; }).concat([[c, id, o]]);
     var x = hires(c), m = Sprite.measure(id);
     var fit = (c.W - 8) / Math.max(m.w, m.h);
-    var sc = fit >= 1 ? Math.floor(fit) : fit; // 칸보다 큰 보스는 줄여서 그린다
+    var sc = fit < 1 ? fit : o.even ? 1 : Math.floor(fit); // 칸보다 큰 보스는 줄여서 그린다
     x.clearRect(0, 0, c.W, c.H);
     Sprite.draw(x, id, Math.floor((c.W - m.w * sc) / 2), Math.floor((c.H - m.h * sc) / 2), sc, o);
   }
@@ -1900,7 +1900,7 @@
     if (e.type === 'death') { showDead(); return; }
     evoOpen = true;
     var sec = $('evo'), id = e.to;
-    picture($('evoPic'), id, { anim: e.type === 'fail' ? 'idle' : 'happy' });
+    picture($('evoPic'), id, { even: true, anim: e.type === 'fail' ? 'idle' : 'happy' });
     if (e.type === 'fail') {
       $('evoKind').textContent = '진화 실패';
       $('evoName').textContent = josa(name(id), '은', '는') + ' 그대로예요';
@@ -1924,7 +1924,7 @@
   function showDead() {
     var mon = state.mon;
     $('home').hidden = true;
-    picture($('deadPic'), mon.species, { dark: true, anim: 'sleep' });
+    picture($('deadPic'), mon.species, { even: true, dark: true, anim: 'sleep' });
     $('deadName').textContent = josa(name(mon.species), '이', '가') + ' 디지타마로 돌아갔어요';
     $('deadNote').textContent = dur((mon.deathAt || mon.lastTick) - mon.born) + ' 동안 함께했어요. 도감, 아이템, 보관함의 디지몬은 그대로 남아요.';
     $('dead').hidden = false;
