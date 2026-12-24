@@ -820,6 +820,12 @@ test('원작 크기: 거대 ×1.5 · 대형 ×1.25 는 그림 크기에 곱해�
   assert.ok(Math.abs(Sprite.measure('greymon').h - Sprite.measure('growmon').h) <= 2);
   assert.equal(Sprite.measure('megidramon').w, Math.round(SHEETS.megidramon.w * 1.5));
   assert.deepEqual(Sprite.measure('agumon'), { w: SHEETS.agumon.w, h: SHEETS.agumon.h });
+  // 공룡형은 진화하면서 작아지지 않는다
+  const area = (id) => { const m = Sprite.measure(id); return m.w * m.h; };
+  for (const [a, b] of [['greymon', 'metalgreymon'], ['greymon', 'skullgreymon'], ['greymon', 'metaltyranomon'],
+    ['tyranomon', 'mastertyranomon'], ['mastertyranomon', 'dinorexmon'], ['growmon', 'megalogrowmon']]) {
+    assert.ok(area(b) >= area(a) * 0.98, a + ' 보다 ' + b + ' 가 작다');
+  }
   for (const id in D.SPECIES) {
     if (!D.SPECIES[id].scale) continue;
     assert.ok(['adult', 'perfect', 'ultimate'].includes(D.SPECIES[id].stage), id);
