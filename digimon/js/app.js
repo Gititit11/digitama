@@ -71,8 +71,9 @@
     var t = $('toast');
     t.textContent = msg; t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+    toastTimer = setTimeout(hideToast, 2600);
   }
+  function hideToast() { clearTimeout(toastTimer); $('toast').classList.remove('show'); }
   // 받침이 있으면 a, 없으면 b (이/가, 은/는, 을/를)
   // 받침이 있으면 a, 없으면 b. "워가루몬(흑)" 처럼 괄호로 끝나면 괄호 안 마지막 글자로 본다.
   function josa(word, a, b) {
@@ -749,6 +750,7 @@
   var REACT_SHOW_MS = 800;            // 반응 시간 글자를 보여 주는 시간
   var tr = null;
   function startTrain(kind) {
+    hideToast(); // 아래쪽 알림이 훈련 버튼을 가리지 않게
     var kinds = Object.keys(TRAIN_GAMES);
     kind = kind || kinds[Math.floor(Math.random() * kinds.length)];
     tr = { kind: kind, round: 0, hits: [], raf: 0, t0: performance.now(), busy: false };
@@ -928,8 +930,8 @@
     setTimeout(function () {
       closeScreen();
       if (r.levelUp) { levelUpFx(r.level - 1, r.level); return; } // 알림 문구 없이 LCD 이펙트로만
-      toast(r.good ? '훈련 성공! 힘이 올랐어요' : '훈련 끝. 다음엔 더 잘할 수 있어요');
-      fx(r.good ? '하앗!' : '헉헉', r.good ? 'train' : 'idle');
+      // 결과는 LCD 안에 띄운다. 아래쪽 알림으로 띄우면 이어서 훈련할 때 버튼을 가린다
+      fx(r.good ? '훈련 성공!' : '훈련 실패…', r.good ? 'train' : 'idle');
     }, 450);
   }
   $('trainHit').addEventListener('click', function () {
