@@ -7,3 +7,7 @@ digimon/android/.gradle/
 digimon/android/build/
 digimon/android/app/build/
 digimon/android/local.properties
+pdf/android/.gradle/
+pdf/android/build/
+pdf/android/app/build/
+pdf/android/local.properties
